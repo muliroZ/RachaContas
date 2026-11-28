@@ -1,10 +1,12 @@
 from flask import Flask
 from flask_cors import CORS
 
+from rachacontas.routes.despesas import despesas_bp
 from rachacontas.routes.valor import valor_bp
 
 app = Flask("Racha Contas")
 CORS(app)
+app.register_blueprint(despesas_bp)
 app.register_blueprint(valor_bp)
 
 

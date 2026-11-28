@@ -112,10 +112,12 @@ class EditarDespesa(Comando):
 
 
 class ExcluirDespesa(Comando):
-    def __init__(self, repo: RepositorioDespesas, id_despesa: int) -> None:
+    def __init__(
+        self, repo: RepositorioDespesas, id_despesa: int, *, backup: EstadoDespesa | None = None
+    ) -> None:
         self.repo = repo
         self.id_despesa = id_despesa
-        self.backup: EstadoDespesa | None = None
+        self.backup = backup
 
     def executar(self) -> AlteracaoDespesa | None:
         estado_anterior = self.repo.buscar(self.id_despesa)
