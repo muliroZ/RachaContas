@@ -1,0 +1,23 @@
+services:
+  backend:
+    build: .
+    container_name: backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - contas_data:/app/instance
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    depends_on:
+      - backend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+  
+volumes:
+  contas_data:

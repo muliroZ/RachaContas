@@ -11,7 +11,7 @@ app.register_blueprint(valor_bp)
 
 
 def main() -> None:
-    app.run()
+    app.run(host="0.0.0.0", port=5000)
 
 
 if __name__ == "__main__":
