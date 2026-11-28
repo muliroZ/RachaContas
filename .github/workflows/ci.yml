@@ -32,5 +32,8 @@ jobs:
         run: uv sync --frozen
 
       - name: Lint
-        run: ruff check
+        run: uv run ruff check
         continue-on-error: true
+
+      - name: Tests
+        run: uv run pytest
