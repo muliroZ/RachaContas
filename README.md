@@ -58,7 +58,8 @@ item N ── N participante          (via item_consumidor)
 **Dependências:**
 
 - Python >= 3.12
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) (gerenciador de pacotes)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (gerenciador de pacotes Python)
+- [Bun](https://bun.sh/) (gerenciador de pacotes Node)
 
 ---
 
@@ -74,7 +75,16 @@ uv run rachacontas
 
 Com isso, você irá sincronizar as dependências do projeto, criar as tabelas no banco (`contas.db`) e inicializar o servidor de desenvolvimento Flask em `http://127.0.0.1:5000/`. 
 
-> Até o momento ainda não há nenhum endpoint/funcionalidade implementada.
+### Frontend
+
+Na pasta `frontend`, com [Bun](https://bun.sh/) instalado:
+
+```bash
+bun install --frozen-lockfile
+bun run dev
+```
+
+Abra `http://localhost:5173`. O frontend abre com um grupo de exemplo editável. A criação de grupos, as despesas e o acerto funcionam com dados salvos no navegador enquanto a API de grupos e acerto é desenvolvida.
 
 ## Licença
 
