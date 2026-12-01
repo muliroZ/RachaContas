@@ -1,5 +1,6 @@
 from flask import Flask
 from flask_cors import CORS
+from rachacontas.routes.grupos import grupos_bp
 
 from rachacontas.routes.despesas import despesas_bp
 from rachacontas.routes.fechamento import fechamento_bp
@@ -12,6 +13,7 @@ app.register_blueprint(despesas_bp)
 app.register_blueprint(valor_bp)
 app.register_blueprint(fechamento_bp)
 app.register_blueprint(importacao_bp)
+app.register_blueprint(grupos_bp)
 
 
 def main() -> None:
