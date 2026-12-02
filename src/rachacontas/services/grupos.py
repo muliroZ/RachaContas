@@ -1,0 +1,55 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from rachacontas.core.valor import ErroDominio
+from rachacontas.models import Grupo, Participante
+from rachacontas.schemas.grupos import GrupoIn, GrupoOut, ParticipanteIn, ParticipanteOut
+
+
+class GrupoNaoEncontrado(ErroDominio):
+    pass
+
+
+def _buscar_grupo(db: Session, grupo_id: int) -> Grupo:
+    grupo = db.scalar(
+        select(Grupo).options(selectinload(Grupo.participantes)).where(Grupo.id == grupo_id)
+    )
+    if grupo is None:
+        raise GrupoNaoEncontrado(f"Grupo {grupo_id} não encontrado.")
+    return grupo
+
+
+def obter_grupo(db: Session, grupo_id: int) -> GrupoOut:
+    grupo = _buscar_grupo(db, grupo_id)
+    return GrupoOut(
+        id=grupo.id,
+        nome=grupo.nome,
+        participantes=[
+            ParticipanteOut.model_validate(pessoa)
+            for pessoa in sorted(grupo.participantes, key=lambda pessoa: pessoa.id)
+        ],
+    )
+
+
+def criar_grupo(db: Session, dados: GrupoIn) -> GrupoOut:
+    nomes = [pessoa.nome for pessoa in dados.participantes]
+    if len({nome.casefold() for nome in nomes}) != len(nomes):
+        raise ErroDominio("Use nomes diferentes para identificar as pessoas do grupo.")
+
+    with db.begin():
+        grupo = Grupo(nome=dados.nome, participantes=[Participante(nome=nome) for nome in nomes])
+        db.add(grupo)
+        db.flush()
+        return GrupoOut.model_validate(grupo)
+
+
+def adicionar_participante(db: Session, grupo_id: int, dados: ParticipanteIn) -> ParticipanteOut:
+    with db.begin():
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        grupo = _buscar_grupo(db, grupo_id)
+        if any(pessoa.nome.casefold() == dados.nome.casefold() for pessoa in grupo.participantes):
+            raise ErroDominio("Já existe uma pessoa com esse nome no grupo.")
+        participante = Participante(grupo=grupo, nome=dados.nome)
+        db.add(participante)
+        db.flush()
+        return ParticipanteOut.model_validate(participante)
