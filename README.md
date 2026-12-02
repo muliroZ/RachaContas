@@ -69,7 +69,7 @@ Para rodar o projeto (até o atual momento), siga estes passos:
 git clone https://github.com/muliroZ/RachaContas.git
 cd RachaContas/
 uv sync --frozen
-alembic upgrade head
+uv run alembic upgrade head
 uv run rachacontas
 ```
 
@@ -84,7 +84,11 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Abra `http://localhost:5173`. O frontend abre com um grupo de exemplo editável. A criação de grupos, as despesas e o acerto funcionam com dados salvos no navegador enquanto a API de grupos e acerto é desenvolvida.
+Abra `http://localhost:5173` com o Flask ativo na porta `5000`. O Vite encaminha `/api` para o Flask. Use `RACHACONTAS_API_TARGET` ao iniciar o Vite para apontar para outro endereço do backend.
+
+Crie um grupo com as pessoas que vão dividir a conta e compartilhe o link. Se você usou a prévia com dados locais, a página inicial oferece o download desses dados em JSON no mesmo navegador.
+
+Para rodar os dois serviços com Docker, use `docker compose up --build` e abra `http://localhost:3000`. O backend aplica as migrações na inicialização e o volume `contas_data` guarda o banco.
 
 ## Licença
 

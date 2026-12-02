@@ -2,9 +2,10 @@ from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy.orm import Session
 
 from rachacontas.core.importacao import ErroImportacao
+from rachacontas.core.valor import ErroDominio
 from rachacontas.db import SessionLocal
 from rachacontas.enums import FormatoImportacao
-from rachacontas.services.fechamento import GrupoNaoEncontrado
+from rachacontas.services.grupos import GrupoNaoEncontrado
 from rachacontas.services.importacao import importar_gastos_grupo
 
 importacao_bp = Blueprint("importacao", __name__)
@@ -21,7 +22,8 @@ def _tratar_erro_importacao(erro: ErroImportacao):
 
 
 @importacao_bp.errorhandler(ValueError)
-def _tratar_erro_valor(erro: ValueError):
+@importacao_bp.errorhandler(ErroDominio)
+def _tratar_erro_valor(erro: Exception):
     return jsonify({"erro": str(erro)}), 422
 
 

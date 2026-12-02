@@ -8,7 +8,7 @@ from rachacontas.core.valor import (
     detalhamento,
     montar_arvore,
 )
-from rachacontas.models import Despesa
+from rachacontas.models import Despesa, Item
 from rachacontas.schemas.valor import DetalheAjusteOut, ValorDespesaOut
 
 
@@ -16,10 +16,11 @@ class DespesaNaoEncontrada(ErroDominio):
     """Lançada quando a despesa não existe ou foi excluída logicamente."""
 
 
-def _buscar_despesa_ativa(db: Session, despesa_id: int) -> Despesa:
+def buscar_despesa_ativa(db: Session, despesa_id: int) -> Despesa:
     stmt = (
         select(Despesa)
-        .options(selectinload(Despesa.itens), selectinload(Despesa.ajustes))
+        .options(selectinload(Despesa.itens).selectinload(Item.consumidores))
+        .options(selectinload(Despesa.ajustes))
         .where(Despesa.id == despesa_id)
     )
     despesa = db.scalar(stmt)
@@ -28,11 +29,14 @@ def _buscar_despesa_ativa(db: Session, despesa_id: int) -> Despesa:
     return despesa
 
 
-def construir_componente_despesa(db: Session, despesa_id: int) -> ComponenteDespesa:
-    """Monta a árvore Composite de itens e aplica os Decorators de ajuste da despesa."""
-    despesa = _buscar_despesa_ativa(db, despesa_id)
+def compor_despesa(despesa: Despesa) -> ComponenteDespesa:
     arvore = montar_arvore(despesa.itens)
     return aplicar_ajustes(arvore, despesa.ajustes)
+
+
+def construir_componente_despesa(db: Session, despesa_id: int) -> ComponenteDespesa:
+    """Monta a árvore Composite de itens e aplica os Decorators de ajuste da despesa."""
+    return compor_despesa(buscar_despesa_ativa(db, despesa_id))
 
 
 def calcular_valor_despesa(db: Session, despesa_id: int) -> ValorDespesaOut:

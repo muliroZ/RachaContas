@@ -23,7 +23,8 @@ RUN useradd -m appuser \
     && chown -R appuser:appuser /app /tmp/uv-cache
 
 USER appuser
+WORKDIR /app/instance
 
 EXPOSE 5000
 
-CMD [ "uv", "run", "--no-sync", "rachacontas" ]
+CMD ["sh", "-c", "alembic -c /app/alembic.ini upgrade head && exec rachacontas"]

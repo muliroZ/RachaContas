@@ -12,7 +12,8 @@ class ParticipanteIn(BaseModel):
 
 
 class GrupoIn(ParticipanteIn):
-    participantes: list[ParticipanteIn] = Field(default_factory=list)
+    participantes: list[Nome] = Field(min_length=1)
+    limite_alerta: int | None = Field(default=None, ge=0, strict=True)
 
 
 class ParticipanteOut(BaseModel):
@@ -23,4 +24,5 @@ class ParticipanteOut(BaseModel):
 
 
 class GrupoOut(ParticipanteOut):
+    limite_alerta: int | None
     participantes: list[ParticipanteOut]

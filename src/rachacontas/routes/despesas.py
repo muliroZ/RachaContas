@@ -47,7 +47,9 @@ def _tratar_operacao_indisponivel(erro: OperacaoIndisponivel):
 @despesas_bp.get("/grupos/<int:grupo_id>/despesas")
 def listar_despesas(grupo_id: int):
     with _sessao() as db:
-        despesas = ServicoDespesas(db).listar(grupo_id)
+        despesas = ServicoDespesas(db).listar(
+            grupo_id, com_totais=request.args.get("com_totais") == "1"
+        )
         return jsonify([despesa.model_dump(mode="json") for despesa in despesas])
 
 

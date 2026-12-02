@@ -19,11 +19,11 @@ def _buscar_grupo(db: Session, grupo_id: int) -> Grupo:
     return grupo
 
 
-def obter_grupo(db: Session, grupo_id: int) -> GrupoOut:
-    grupo = _buscar_grupo(db, grupo_id)
+def _serializar_grupo(grupo: Grupo) -> GrupoOut:
     return GrupoOut(
         id=grupo.id,
         nome=grupo.nome,
+        limite_alerta=grupo.limite_alerta,
         participantes=[
             ParticipanteOut.model_validate(pessoa)
             for pessoa in sorted(grupo.participantes, key=lambda pessoa: pessoa.id)
@@ -31,13 +31,22 @@ def obter_grupo(db: Session, grupo_id: int) -> GrupoOut:
     )
 
 
-def criar_grupo(db: Session, dados: GrupoIn) -> GrupoOut:
-    nomes = [pessoa.nome for pessoa in dados.participantes]
-    if len({nome.casefold() for nome in nomes}) != len(nomes):
-        raise ErroDominio("Use nomes diferentes para identificar as pessoas do grupo.")
+def obter_grupo(db: Session, grupo_id: int) -> GrupoOut:
+    return _serializar_grupo(_buscar_grupo(db, grupo_id))
 
+
+def listar_grupos(db: Session) -> list[GrupoOut]:
+    consulta = select(Grupo).options(selectinload(Grupo.participantes)).order_by(Grupo.id)
+    return [_serializar_grupo(grupo) for grupo in db.scalars(consulta)]
+
+
+def criar_grupo(db: Session, dados: GrupoIn) -> GrupoOut:
     with db.begin():
-        grupo = Grupo(nome=dados.nome, participantes=[Participante(nome=nome) for nome in nomes])
+        grupo = Grupo(
+            nome=dados.nome,
+            limite_alerta=dados.limite_alerta,
+            participantes=[Participante(nome=nome) for nome in dados.participantes],
+        )
         db.add(grupo)
         db.flush()
         return GrupoOut.model_validate(grupo)

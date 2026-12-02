@@ -88,7 +88,7 @@ function json(method: string, dados: unknown): RequestInit {
 export const api = {
   grupo: (id: number, signal?: AbortSignal) => solicitar<Grupo>(`/grupos/${id}`, { signal }),
   criarGrupo: (nome: string, pessoas: string[]) =>
-    solicitar<Grupo>('/grupos', json('POST', { nome, participantes: pessoas.map((nome) => ({ nome })) })),
+    solicitar<Grupo>('/grupos', json('POST', { nome, participantes: pessoas })),
   adicionarPessoa: (id: number, nome: string) =>
     solicitar<Participante>(`/grupos/${id}/participantes`, json('POST', { nome })),
   despesas: (id: number, signal?: AbortSignal) =>

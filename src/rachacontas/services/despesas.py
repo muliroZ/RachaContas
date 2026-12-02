@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from typing import cast
 
@@ -18,14 +18,17 @@ from rachacontas.core.comandos import (
 from rachacontas.core.valor import ErroDominio
 from rachacontas.enums import TipoComando
 from rachacontas.models import Despesa, Grupo, HistoricoComando, Item, Participante
-from rachacontas.schemas.despesas import DespesaIn, DespesaOut, EventoOut, HistoricoComandoOut
+from rachacontas.schemas.despesas import (
+    DespesaComTotalOut,
+    DespesaIn,
+    DespesaOut,
+    EventoOut,
+    HistoricoComandoOut,
+)
+from rachacontas.services.grupos import GrupoNaoEncontrado
 from rachacontas.services.notificacoes import NotificadorParticipantes
 from rachacontas.services.repositorio_despesas import RepositorioDespesasSQLAlchemy
-from rachacontas.services.valor import DespesaNaoEncontrada
-
-
-class GrupoNaoEncontrado(ErroDominio):
-    pass
+from rachacontas.services.valor import DespesaNaoEncontrada, compor_despesa
 
 
 class OperacaoIndisponivel(ErroDominio):
@@ -39,7 +42,7 @@ class ServicoDespesas:
         self.gerenciador = GerenciadorComandos()
         self.gerenciador.inscrever(NotificadorParticipantes(db))
 
-    def listar(self, grupo_id: int) -> list[DespesaOut]:
+    def listar(self, grupo_id: int, *, com_totais: bool = False) -> list[DespesaOut]:
         self._verificar_grupo(grupo_id)
         consulta = (
             select(Despesa)
@@ -48,15 +51,34 @@ class ServicoDespesas:
             .options(selectinload(Despesa.ajustes))
             .order_by(Despesa.id)
         )
-        return [DespesaOut.model_validate(self.repo.estado(d)) for d in self.db.scalars(consulta)]
+        resultado: list[DespesaOut] = []
+        for despesa in self.db.scalars(consulta):
+            estado = self.repo.estado(despesa)
+            if not com_totais:
+                resultado.append(DespesaOut.model_validate(estado))
+                continue
+            try:
+                total = compor_despesa(despesa).total()
+            except ErroDominio:
+                # Um lançamento inválido continua acessível para correção no extrato.
+                total = None
+            resultado.append(DespesaComTotalOut.model_validate({**estado, "total": total}))
+        return resultado
 
     def criar(self, grupo_id: int, dados: DespesaIn) -> DespesaOut:
         with self._transacao():
             self._verificar_grupo(grupo_id)
-            estado = self._estado_entrada(grupo_id, dados)
-            comando = CriarDespesa(self.repo, estado)
-            depois = self._executar(grupo_id, TipoComando.CRIAR_DESPESA, comando)
-            return DespesaOut.model_validate(depois)
+            return DespesaOut.model_validate(self._criar(grupo_id, dados))
+
+    def criar_em_lote(self, grupo_id: int, despesas: Iterable[DespesaIn]) -> None:
+        with self._transacao():
+            self._verificar_grupo(grupo_id)
+            for dados in despesas:
+                self._criar(grupo_id, dados)
+
+    def _criar(self, grupo_id: int, dados: DespesaIn) -> EstadoDespesa:
+        estado = self._estado_entrada(grupo_id, dados)
+        return self._executar(grupo_id, TipoComando.CRIAR_DESPESA, CriarDespesa(self.repo, estado))
 
     def editar(self, despesa_id: int, dados: DespesaIn) -> DespesaOut:
         with self._transacao():

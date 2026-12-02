@@ -92,6 +92,9 @@ def _ler_tabela(
     erros: list[str] = []
     for linha in leitor:
         numero_linha = leitor.line_num
+        if None in linha:
+            erros.append(f"Linha {numero_linha}: há mais valores do que colunas no cabeçalho.")
+            continue
         if not any((valor or "").strip() for valor in linha.values()):
             continue
 

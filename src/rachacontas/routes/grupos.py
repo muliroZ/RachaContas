@@ -1,41 +1,23 @@
-from typing import Annotated
-
 from flask import Blueprint, current_app, jsonify, request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
+from rachacontas.core.valor import ErroDominio
 from rachacontas.db import SessionLocal
-from rachacontas.models import Grupo, Participante
-
+from rachacontas.schemas.grupos import GrupoIn, ParticipanteIn
+from rachacontas.services.grupos import (
+    GrupoNaoEncontrado,
+    adicionar_participante,
+    criar_grupo,
+    listar_grupos,
+    obter_grupo,
+)
 
 grupos_bp = Blueprint("grupos", __name__)
-
-Nome = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-
-
-class GrupoIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    nome: Nome
-    participantes: list[Nome] = Field(min_length=1)
-    limite_alerta: int | None = Field(default=None, ge=0, strict=True)
 
 
 def _sessao() -> Session:
     return current_app.config.get("SESSION_LOCAL", SessionLocal)()
-
-
-def _serializar_grupo(grupo: Grupo) -> dict[str, object]:
-    return {
-        "id": grupo.id,
-        "nome": grupo.nome,
-        "limite_alerta": grupo.limite_alerta,
-        "participantes": [
-            {"id": pessoa.id, "nome": pessoa.nome}
-            for pessoa in sorted(grupo.participantes, key=lambda pessoa: pessoa.id)
-        ],
-    }
 
 
 @grupos_bp.errorhandler(ValidationError)
@@ -44,36 +26,37 @@ def _tratar_dados_invalidos(erro: ValidationError):
     return jsonify({"erro": "Dados inválidos.", "detalhes": detalhes}), 400
 
 
+@grupos_bp.errorhandler(GrupoNaoEncontrado)
+def _tratar_grupo_nao_encontrado(erro: GrupoNaoEncontrado):
+    return jsonify({"erro": str(erro)}), 404
+
+
+@grupos_bp.errorhandler(ErroDominio)
+def _tratar_erro_dominio(erro: ErroDominio):
+    return jsonify({"erro": str(erro)}), 400
+
+
 @grupos_bp.post("/grupos")
-def criar_grupo():
+def registrar_grupo():
     dados = GrupoIn.model_validate(request.get_json(silent=True))
-
-    with _sessao() as db, db.begin():
-        grupo = Grupo(
-            nome=dados.nome,
-            limite_alerta=dados.limite_alerta,
-            participantes=[Participante(nome=nome) for nome in dados.participantes],
-        )
-        db.add(grupo)
-        db.flush()
-        resposta = _serializar_grupo(grupo)
-
-    return jsonify(resposta), 201
+    with _sessao() as db:
+        return jsonify(criar_grupo(db, dados).model_dump(mode="json")), 201
 
 
 @grupos_bp.get("/grupos")
-def listar_grupos():
-    consulta = select(Grupo).options(selectinload(Grupo.participantes)).order_by(Grupo.id)
-
+def consultar_grupos():
     with _sessao() as db:
-        return jsonify([_serializar_grupo(grupo) for grupo in db.scalars(consulta)])
+        return jsonify([grupo.model_dump(mode="json") for grupo in listar_grupos(db)])
 
 
 @grupos_bp.get("/grupos/<int:grupo_id>")
-def obter_grupo(grupo_id: int):
+def consultar_grupo(grupo_id: int):
     with _sessao() as db:
-        grupo = db.get(Grupo, grupo_id)
-        if grupo is None:
-            return jsonify({"erro": f"Grupo {grupo_id} não encontrado."}), 404
+        return jsonify(obter_grupo(db, grupo_id).model_dump(mode="json"))
 
-        return jsonify(_serializar_grupo(grupo))
+
+@grupos_bp.post("/grupos/<int:grupo_id>/participantes")
+def registrar_participante(grupo_id: int):
+    dados = ParticipanteIn.model_validate(request.get_json(silent=True))
+    with _sessao() as db:
+        return jsonify(adicionar_participante(db, grupo_id, dados).model_dump(mode="json")), 201

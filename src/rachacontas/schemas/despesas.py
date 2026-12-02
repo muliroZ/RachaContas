@@ -38,6 +38,10 @@ class DespesaOut(BaseModel):
     ajustes: list[AjusteIn]
 
 
+class DespesaComTotalOut(DespesaOut):
+    total: int | None
+
+
 class HistoricoComandoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

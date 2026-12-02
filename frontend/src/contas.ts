@@ -1,120 +1,83 @@
-export type Participante = { id: number; nome: string }
-
-export type Despesa = {
-  id: number
-  descricao: string
-  pagador_id: number
-  criado_em: string
-  valor: number
-  excluidos: number[]
-}
-
-export type Grupo = {
-  id: number
-  nome: string
-  participantes: Participante[]
-  despesas: Despesa[]
-  exemplo?: boolean
-}
-
-export type Transferencia = { de: number; para: number; valor: number }
-
-export type Contas = { grupos: Grupo[]; grupoAtual: number }
-
-const chave = 'rachacontas:v1'
-
-const exemplo: Contas = {
-  grupoAtual: 1,
-  grupos: [{
-    id: 1,
-    nome: 'Fim de semana em Porto',
-    exemplo: true,
-    participantes: [
-      { id: 1, nome: 'Luiza' },
-      { id: 2, nome: 'Pedro' },
-      { id: 3, nome: 'Camila' },
-    ],
-    despesas: [
-      { id: 1, descricao: 'Hospedagem', pagador_id: 1, criado_em: '2026-10-16T15:00:00-03:00', valor: 36900, excluidos: [] },
-      { id: 2, descricao: 'Mercado', pagador_id: 2, criado_em: '2026-10-17T10:00:00-03:00', valor: 9680, excluidos: [] },
-      { id: 3, descricao: 'Almoço na praia', pagador_id: 3, criado_em: '2026-10-17T13:00:00-03:00', valor: 12500, excluidos: [] },
-      { id: 4, descricao: 'Estacionamento', pagador_id: 1, criado_em: '2026-10-18T16:00:00-03:00', valor: 3800, excluidos: [] },
-    ],
-  }],
-}
-
-export function carregarContas(): Contas {
-  try {
-    const salvo = localStorage.getItem(chave)
-    if (salvo) return JSON.parse(salvo) as Contas
-  } catch {
-    // O exemplo continua disponível quando o armazenamento não pode ser lido.
-  }
-  return exemplo
-}
-
-export function salvarContas(contas: Contas) {
-  localStorage.setItem(chave, JSON.stringify(contas))
-}
-
-export function proximoId(registros: { id: number }[]) {
-  return registros.reduce((maior, registro) => Math.max(maior, registro.id), 0) + 1
-}
+import type { Grupo, TipoAjuste, TipoDivisao } from './api'
 
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const decimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dataCurta = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' })
+const dataComHora = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+const chaveRecentes = 'rachacontas:grupos-recentes'
 
-export function moeda(centavos: number) {
-  return reais.format(centavos / 100)
+export const divisoes: Record<TipoDivisao, string> = {
+  igual: 'Igual para todos',
+  com_exclusao: 'Igual entre pessoas selecionadas',
+  percentual: 'Por porcentagem',
+  por_consumo: 'Pelo consumo de cada pessoa',
 }
 
-export function dataDespesa(data: string) {
-  return dataCurta.format(new Date(data)).replace('.', '')
+export const ajustes: Record<TipoAjuste, string> = {
+  taxa_servico: 'Taxa de serviço',
+  gorjeta: 'Gorjeta',
+  couvert: 'Couvert',
+  desconto: 'Desconto',
 }
+
+export const moeda = (centavos: number) => reais.format(centavos / 100)
+export const valorCampo = (centavos: number) => decimal.format(centavos / 100)
+export const ajustePercentual = (tipo: TipoAjuste) => tipo === 'taxa_servico' || tipo === 'gorjeta'
+
+function dataLocal(data: string) {
+  // As datas UTC geradas pelo SQLite chegam sem o sufixo do fuso.
+  return new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(data) ? data : `${data}Z`)
+}
+
+export const dataDespesa = (data: string) => dataCurta.format(dataLocal(data)).replace('.', '')
+export const dataHora = (data: string) => dataComHora.format(dataLocal(data))
 
 export function lerCentavos(entrada: string) {
   const partes = /^(\d{1,9}|\d{1,3}(?:\.\d{3}){1,2})(?:,(\d{1,2}))?$/.exec(entrada.trim())
   if (!partes) return null
-
-  const inteiros = Number(partes[1].replaceAll('.', ''))
-  const centavos = inteiros * 100 + Number((partes[2] ?? '').padEnd(2, '0'))
-  return centavos > 0 ? centavos : null
+  return Number(partes[1].replaceAll('.', '')) * 100 + Number((partes[2] ?? '').padEnd(2, '0'))
 }
 
-export function calcularAcerto(grupo: Grupo) {
-  const saldos = new Map(grupo.participantes.map(({ id }) => [id, 0]))
-  let total = 0
+export function erroLegivel(erro: unknown) {
+  return erro instanceof Error ? erro.message : 'Não foi possível concluir a operação.'
+}
 
-  for (const despesa of grupo.despesas) {
-    total += despesa.valor
-    saldos.set(despesa.pagador_id, saldos.get(despesa.pagador_id)! + despesa.valor)
+export function idDoGrupo(texto: string): number | null {
+  const valor = texto.trim()
+  if (!/^\d+$/.test(valor)) return null
+  const id = Number(valor)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
 
-    const pessoas = grupo.participantes.filter(({ id }) => !despesa.excluidos.includes(id))
-    const parcela = Math.floor(despesa.valor / pessoas.length)
-    const resto = despesa.valor % pessoas.length
+export function enderecoDoGrupo(id: number) {
+  return `?grupo=${id}`
+}
 
-    // Distribui os centavos que sobram na ordem dos participantes, como a API.
-    pessoas.forEach(({ id }, indice) => {
-      saldos.set(id, saldos.get(id)! - parcela - Number(indice < resto))
-    })
+export function gruposRecentes(): Pick<Grupo, 'id' | 'nome'>[] {
+  try {
+    const dados: unknown = JSON.parse(localStorage.getItem(chaveRecentes) ?? '[]')
+    if (Array.isArray(dados)) {
+      return dados.filter((grupo) => grupo && Number.isSafeInteger(grupo.id) && typeof grupo.nome === 'string')
+    }
+  } catch {
+    // Os grupos continuam acessíveis pelo link.
   }
+  return []
+}
 
-  const transferencias: Transferencia[] = []
-  const ordenar = (a: { saldo: number; id: number }, b: { saldo: number; id: number }) =>
-    b.saldo - a.saldo || a.id - b.id
-  const credores = [...saldos].filter(([, saldo]) => saldo > 0).map(([id, saldo]) => ({ id, saldo }))
-  const devedores = [...saldos].filter(([, saldo]) => saldo < 0).map(([id, saldo]) => ({ id, saldo: -saldo }))
-
-  while (credores.length && devedores.length) {
-    const [credor] = credores.sort(ordenar)
-    const [devedor] = devedores.sort(ordenar)
-    const valor = Math.min(credor.saldo, devedor.saldo)
-    transferencias.push({ de: devedor.id, para: credor.id, valor })
-    credor.saldo -= valor
-    devedor.saldo -= valor
-    if (!credor.saldo) credores.shift()
-    if (!devedor.saldo) devedores.shift()
+export function lembrarGrupo({ id, nome }: Grupo) {
+  try {
+    const recentes = gruposRecentes().filter((grupo) => grupo.id !== id)
+    localStorage.setItem(chaveRecentes, JSON.stringify([{ id, nome }, ...recentes].slice(0, 12)))
+  } catch {
+    // A lista de visitas não é necessária para abrir um grupo.
   }
+}
 
-  return { total, transferencias }
+export function dadosDaPrevia() {
+  try {
+    return localStorage.getItem('rachacontas:v1')
+  } catch {
+    return null
+  }
 }

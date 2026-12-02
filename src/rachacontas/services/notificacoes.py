@@ -2,11 +2,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from rachacontas.core.comandos import Evento, Observador
-from rachacontas.core.fabrica_divisao import criar_estrategia
-from rachacontas.core.valor import ErroDominio, aplicar_ajustes, montar_arvore
-from rachacontas.enums import TipoDivisao, TipoEvento
+from rachacontas.core.valor import ErroDominio
+from rachacontas.enums import TipoEvento
 from rachacontas.models import Despesa, Notificacao, Participante
 from rachacontas.schemas.notificacoes import NotificacaoOut
+from rachacontas.services.divisao import calcular_parcelas
 
 
 class NotificacaoNaoEncontrada(ErroDominio):
@@ -33,7 +33,7 @@ class NotificadorParticipantes(Observador):
         participantes = sorted(pessoa.id for pessoa in despesa.grupo.participantes)
         parcelas = {}
         if evento.tipo != TipoEvento.DESPESA_EXCLUIDA:
-            parcelas = _calcular_parcelas(despesa, participantes)
+            parcelas = calcular_parcelas(despesa, participantes)
         mensagem = f'Despesa "{despesa.descricao}" {_ACOES[evento.tipo]}.'
         for participante_id in participantes:
             reais, centavos = divmod(parcelas.get(participante_id, 0), 100)
@@ -43,19 +43,6 @@ class NotificadorParticipantes(Observador):
                     mensagem=f"{mensagem} Sua parte: R$ {reais},{centavos:02d}.",
                 )
             )
-
-
-def _calcular_parcelas(despesa: Despesa, participantes: list[int]) -> dict[int, int]:
-    total = aplicar_ajustes(montar_arvore(despesa.itens), despesa.ajustes).total()
-    estrategia = criar_estrategia(despesa.tipo_divisao)
-    percentuais = despesa.params_divisao.get("percentuais_bps")
-    if despesa.tipo_divisao == TipoDivisao.PERCENTUAL and isinstance(percentuais, dict):
-        # Uma despesa antiga conserva os participantes com percentuais registrados.
-        participantes = [pid for pid in participantes if str(pid) in percentuais]
-    try:
-        return estrategia.dividir(total, participantes, despesa.itens, despesa.params_divisao)
-    except ValueError as erro:
-        raise ErroDominio(str(erro)) from erro
 
 
 def listar_notificacoes(db: Session, participante_id: int) -> list[NotificacaoOut]:
